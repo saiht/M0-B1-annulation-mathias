@@ -4,18 +4,6 @@ API REST qui estime la probabilité qu'une réservation d'hôtel soit annulée. 
 
 Brief **M0-B1** de la mission FastIA.
 
-## État d'avancement
-
-> Section à retirer quand le brief est terminé.
-
-| Élément | État |
-|---|---|
-| `GET /health` | fait |
-| Image Docker avec `HEALTHCHECK` | fait |
-| `POST /predict` et validation stricte des entrées | fait |
-| Journalisation dans `logs/api.log` | fait |
-| Tests de `/predict` (tâche 5) | **à faire** : seuls les 2 tests de `/health` existent |
-
 ## Prérequis
 
 - Python 3.11 ou plus récent (testé en 3.11 et 3.12)
@@ -71,6 +59,13 @@ Si le port 8000 est déjà pris sur l'hôte : `-p 8010:8000`, puis `curl http://
 pytest -v
 ```
 
+50 tests, en moins de 2 secondes :
+
+| Fichier | Ce qui est vérifié |
+|---|---|
+| `tests/test_health.py` | `/health` répond 200 avec le modèle chargé ; la documentation OpenAPI est disponible |
+| `tests/test_predict.py` | une réservation valide renvoie 200 avec un booléen et une probabilité entre 0 et 1 ; les deux hôtels sont acceptés ; 20 réservations réelles de l'échantillon donnent une prédiction cohérente avec la probabilité ; une valeur invalide ou un champ manquant renvoie 422 ; le service continue de répondre après une erreur |
+
 ## Utilisation de l'API
 
 ### `GET /health`
@@ -120,6 +115,12 @@ Réponse obtenue avec l'exemple ci-dessus :
 
 ```json
 {"annulation": false, "probabilite_annulation": 0.0002650075603368605}
+```
+
+Cette réservation est jugée très sûre. À l'inverse, la même avec `"deposit_type": "Non Refund"` (acompte non remboursable) donne :
+
+```json
+{"annulation": true, "probabilite_annulation": 0.9920237439268502}
 ```
 
 Une entrée invalide (champ manquant, type d'hôtel inconnu, valeur négative) renvoie une erreur `422` qui détaille le champ en cause. Par exemple, avec `"hotel": "Motel"` :
