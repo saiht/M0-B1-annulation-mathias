@@ -1,46 +1,174 @@
 # Escale Atlantique — API de prédiction d'annulation
 
-> Squelette de départ du brief **M0-B1** (FastIA). 
+API REST qui estime la probabilité qu'une réservation d'hôtel soit annulée. Elle expose un modèle scikit-learn déjà entraîné par l'équipe data d'Escale Atlantique (un hôtel urbain et un resort), pour que le service réservations affiche ce score au moment de la saisie.
 
-## Le contexte
+Brief **M0-B1** de la mission FastIA.
 
-Escale Atlantique (un hôtel urbain et un resort) subit environ une annulation pour trois réservations. Son équipe data a entraîné un modèle qui estime la probabilité d'annulation d'une réservation. Ce repo expose ce modèle via une API REST.
+## État d'avancement
+
+> Section à retirer quand le brief est terminé.
+
+| Élément | État |
+|---|---|
+| `GET /health` | fait |
+| Image Docker avec `HEALTHCHECK` | fait |
+| `POST /predict` (tâche 3) | **à faire** : la route répond `501` pour l'instant |
+| Validation stricte des entrées (tâche 3) | **à faire** |
+| Journalisation dans `logs/api.log` (tâche 4) | **à faire** |
+| Tests de `/predict` (tâche 5) | **à faire** : seuls les 2 tests de `/health` existent |
+
+## Prérequis
+
+- Python 3.11 ou plus récent (testé en 3.11 et 3.12)
+- Docker, pour le lancement en conteneur
+
+## Installation
+
+```bash
+git clone <url-du-repo>
+cd <dossier-du-repo>
+python -m venv .venv
+source .venv/bin/activate        # Windows : .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Les versions sont figées dans `requirements.txt`. Celle de scikit-learn doit rester identique à celle qui a servi à entraîner le modèle (voir `model/model_info.json`), sinon le fichier `.joblib` peut ne plus se charger.
+
+## Lancement en local
+
+```bash
+uvicorn app.main:app --reload
+```
+
+- Santé du service : http://localhost:8000/health
+- Documentation interactive (Swagger) : http://localhost:8000/docs
+
+Si le port 8000 est déjà pris, ajouter `--port 8010` et adapter les adresses.
+
+## Lancement avec Docker
+
+```bash
+docker build -t fastia-annulation:dev .
+docker run --rm -p 8000:8000 fastia-annulation:dev
+```
+
+Depuis la machine hôte :
+
+```bash
+curl http://localhost:8000/health
+```
+
+```json
+{"status":"ok","model_loaded":true}
+```
+
+L'image embarque un `HEALTHCHECK` qui interroge `/health` toutes les 30 secondes. `docker ps` affiche `healthy` une vingtaine de secondes après le démarrage.
+
+Si le port 8000 est déjà pris sur l'hôte : `-p 8010:8000`, puis `curl http://localhost:8010/health`.
+
+## Tests
+
+```bash
+pytest -v
+```
+
+## Utilisation de l'API
+
+### `GET /health`
+
+Indique si le service est en vie et si le modèle est chargé.
+
+### `POST /predict`
+
+Reçoit une réservation, renvoie la prédiction et la probabilité d'annulation.
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d @data/exemple_reservation.json
+```
+
+Corps de la requête (`data/exemple_reservation.json`) :
+
+```json
+{
+  "hotel": "Resort Hotel",
+  "lead_time": 164,
+  "arrival_date_month": "November",
+  "stays_in_weekend_nights": 2,
+  "stays_in_week_nights": 5,
+  "adults": 2,
+  "children": 0,
+  "market_segment": "Online TA",
+  "deposit_type": "No Deposit",
+  "customer_type": "Transient",
+  "country": "FRA",
+  "adr": 61.2,
+  "previous_cancellations": 0,
+  "total_of_special_requests": 0,
+  "required_car_parking_spaces": 1
+}
+```
+
+Format de la réponse :
+
+| Champ | Type | Sens |
+|---|---|---|
+| `annulation` | booléen | le modèle prédit-il une annulation ? |
+| `probabilite_annulation` | nombre entre 0 et 1 | probabilité estimée d'annulation |
+
+<!-- À compléter après la tâche 3 : coller ici une vraie réponse obtenue avec l'exemple ci-dessus. -->
+
+Une entrée invalide (champ manquant, type d'hôtel inconnu, valeur négative) renvoie une erreur `422` qui détaille le champ en cause.
+
+### Champs d'une réservation
+
+| Champ | Sens |
+|---|---|
+| `hotel` | `City Hotel` ou `Resort Hotel` |
+| `lead_time` | nombre de jours entre la réservation et l'arrivée |
+| `arrival_date_month` | mois d'arrivée, en anglais (`November`) |
+| `stays_in_weekend_nights`, `stays_in_week_nights` | nuits de week-end et de semaine |
+| `adults`, `children` | nombre de voyageurs |
+| `market_segment` | canal de réservation (`Online TA`…) |
+| `deposit_type` | type d'acompte (`No Deposit`…) |
+| `customer_type` | type de client (`Transient`…) |
+| `country` | pays d'origine, code à 3 lettres |
+| `adr` | tarif moyen par nuit |
+| `previous_cancellations` | annulations passées du client |
+| `total_of_special_requests` | nombre de demandes spéciales |
+| `required_car_parking_spaces` | places de parking demandées |
+
+## Le modèle
+
+| | |
+|---|---|
+| Algorithme | `HistGradientBoostingClassifier` (scikit-learn 1.6.1) |
+| Version | 1.0.0, entraîné le 27/10/2026 sur 95 512 réservations |
+| Mesures sur le jeu de test | exactitude 0,857 · F1 0,797 · ROC AUC 0,933 |
+
+Le fichier `.joblib` contient un pipeline complet : la préparation des données (encodage des catégories) et le modèle. L'API lui passe donc les valeurs brutes, sans les encoder elle-même. Fiche complète : `model/model_info.json`.
+
+Variable d'environnement : `MODEL_PATH` permet de charger un autre fichier de modèle (par défaut `model/cancellation_model.joblib`).
 
 ## Structure
 
 ```
 app/
-  main.py          # application FastAPI (lifespan, /health, /predict à compléter)
-  schemas.py       # schémas Pydantic (entrées à contraindre)
+  main.py            application FastAPI : chargement du modèle (lifespan), /health, /predict
+  schemas.py         schémas Pydantic des entrées et des sorties
 model/
-  cancellation_model.joblib   # modèle livré (pipeline scikit-learn) — ne pas modifier
-  model_info.json             # fiche d'identité du modèle
-  train_baseline.py           # script d'entraînement, pour information
+  cancellation_model.joblib   modèle livré, à ne pas modifier
+  model_info.json             fiche d'identité du modèle
+  train_baseline.py           script d'entraînement, pour information
 data/
-  hotel_bookings_sample.csv   # extrait du jeu d'entraînement (1 000 réservations)
-  exemple_reservation.json    # exemple de corps de requête pour /predict
-tests/
-  conftest.py      # fixture `client` (TestClient)
-  test_health.py   # 2 tests fournis
-Dockerfile         # à compléter
-pytest.ini         # configuration de pytest
-requirements.txt   # dépendances (versions figées)
-```
-
-## Démarrage rapide
-
-```bash
-python -m venv .venv
-# Windows : .venv\Scripts\activate    — macOS/Linux : source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-- Santé du service : http://localhost:8000/health
-- Documentation interactive : http://localhost:8000/docs
-
-```bash
-pytest -v
+  hotel_bookings_sample.csv   extrait du jeu d'entraînement (1 000 réservations)
+  exemple_reservation.json    exemple de corps de requête pour /predict
+tests/               tests pytest (client de test FastAPI)
+mini-cours/          supports de cours du brief
+Dockerfile           image du service
+pytest.ini           configuration de pytest
+requirements.txt     dépendances, versions figées
 ```
 
 ## Données
