@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import joblib
+import pandas as pd
 from fastapi import FastAPI, HTTPException
 
 from app.schemas import Booking, PredictionResponse
@@ -41,9 +42,17 @@ def health() -> dict:
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(booking: Booking) -> PredictionResponse:
-    """Prédit l'annulation d'une réservation.
+    """Prédit l'annulation d'une réservation et sa probabilité."""
+    model = state.get("model")
 
-    TODO 
-    
-    """
-    raise HTTPException(status_code=501, detail="Route /predict pas encore implémentée")
+    if model is None:
+        raise HTTPException(status_code=503, detail="Le modèle de prédiction n'est pas disponible.")
+
+    # Une ligne, une colonne par champ : le pipeline retrouve ses colonnes par leur nom
+    features = pd.DataFrame([booking.model_dump()])
+
+    # predict -> classe (0 ou 1) ; predict_proba -> [P(classe 0), P(classe 1)]
+    annulation = bool(model.predict(features)[0])
+    probabilite = float(model.predict_proba(features)[0, 1])
+
+    return PredictionResponse(annulation=annulation, probabilite_annulation=probabilite)

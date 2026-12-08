@@ -12,8 +12,7 @@ Brief **M0-B1** de la mission FastIA.
 |---|---|
 | `GET /health` | fait |
 | Image Docker avec `HEALTHCHECK` | fait |
-| `POST /predict` (tâche 3) | **à faire** : la route répond `501` pour l'instant |
-| Validation stricte des entrées (tâche 3) | **à faire** |
+| `POST /predict` et validation stricte des entrées | fait |
 | Journalisation dans `logs/api.log` (tâche 4) | **à faire** |
 | Tests de `/predict` (tâche 5) | **à faire** : seuls les 2 tests de `/health` existent |
 
@@ -117,9 +116,17 @@ Format de la réponse :
 | `annulation` | booléen | le modèle prédit-il une annulation ? |
 | `probabilite_annulation` | nombre entre 0 et 1 | probabilité estimée d'annulation |
 
-<!-- À compléter après la tâche 3 : coller ici une vraie réponse obtenue avec l'exemple ci-dessus. -->
+Réponse obtenue avec l'exemple ci-dessus :
 
-Une entrée invalide (champ manquant, type d'hôtel inconnu, valeur négative) renvoie une erreur `422` qui détaille le champ en cause.
+```json
+{"annulation": false, "probabilite_annulation": 0.0002650075603368605}
+```
+
+Une entrée invalide (champ manquant, type d'hôtel inconnu, valeur négative) renvoie une erreur `422` qui détaille le champ en cause. Par exemple, avec `"hotel": "Motel"` :
+
+```json
+{"detail": [{"type": "literal_error", "loc": ["body", "hotel"], "msg": "Input should be 'City Hotel' or 'Resort Hotel'", "input": "Motel", "ctx": {"expected": "'City Hotel' or 'Resort Hotel'"}}]}
+```
 
 ### Champs d'une réservation
 
@@ -130,14 +137,16 @@ Une entrée invalide (champ manquant, type d'hôtel inconnu, valeur négative) r
 | `arrival_date_month` | mois d'arrivée, en anglais (`November`) |
 | `stays_in_weekend_nights`, `stays_in_week_nights` | nuits de week-end et de semaine |
 | `adults`, `children` | nombre de voyageurs |
-| `market_segment` | canal de réservation (`Online TA`…) |
-| `deposit_type` | type d'acompte (`No Deposit`…) |
-| `customer_type` | type de client (`Transient`…) |
-| `country` | pays d'origine, code à 3 lettres |
+| `market_segment` | canal de réservation : `Aviation`, `Complementary`, `Corporate`, `Direct`, `Groups`, `Offline TA/TO`, `Online TA` |
+| `deposit_type` | type d'acompte : `No Deposit`, `Non Refund`, `Refundable` |
+| `customer_type` | type de client : `Contract`, `Group`, `Transient`, `Transient-Party` |
+| `country` | pays d'origine, code en majuscules de 2 ou 3 lettres (`FRA`) |
 | `adr` | tarif moyen par nuit |
 | `previous_cancellations` | annulations passées du client |
 | `total_of_special_requests` | nombre de demandes spéciales |
 | `required_car_parking_spaces` | places de parking demandées |
+
+Tous les champs sont obligatoires et les nombres ne peuvent pas être négatifs.
 
 ## Le modèle
 
