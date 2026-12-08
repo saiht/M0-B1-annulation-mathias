@@ -1,5 +1,6 @@
 """Schémas Pydantic : format des entrées et des sorties de l'API."""
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -82,3 +83,13 @@ class PredictionResponse(BaseModel):
 
     annulation: bool
     probabilite_annulation: float = Field(ge=0, le=1)
+
+
+class ModelInfo(BaseModel):
+    """Réponse de /info : la fiche d'identité du modèle servi."""
+
+    nom: str
+    version: str
+    date_entrainement: date
+    algorithme: str
+    colonnes_attendues: list[str]

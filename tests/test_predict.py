@@ -122,3 +122,58 @@ def test_le_service_survit_a_une_entree_invalide(client):
 
     assert client.get("/health").status_code == 200
     assert client.post("/predict", json=RESERVATION).status_code == 200
+
+
+# --- /predict/batch : plusieurs réservations en un appel ---------------------------
+
+
+def test_batch_renvoie_une_prediction_par_reservation(client):
+    reservations = reservations_du_csv(10)
+
+    response = client.post("/predict/batch", json=reservations)
+
+    assert response.status_code == 200
+    corps = response.json()
+    assert len(corps) == len(reservations)
+    for prediction in corps:
+        assert set(prediction) == {"annulation", "probabilite_annulation"}
+        assert 0 <= prediction["probabilite_annulation"] <= 1
+
+
+def test_batch_donne_les_memes_resultats_que_predict_dans_le_meme_ordre(client):
+    reservations = reservations_du_csv(10)
+
+    par_lot = client.post("/predict/batch", json=reservations).json()
+    une_par_une = [client.post("/predict", json=r).json() for r in reservations]
+
+    assert [p["annulation"] for p in par_lot] == [p["annulation"] for p in une_par_une]
+    for lot, unitaire in zip(par_lot, une_par_une):
+        # approx : les calculs par lot et unitaires peuvent différer à la dernière décimale
+        assert lot["probabilite_annulation"] == pytest.approx(unitaire["probabilite_annulation"])
+
+
+def test_batch_refuse_le_lot_entier_si_une_reservation_est_invalide(client):
+    lot = [RESERVATION, {**RESERVATION, "hotel": "Motel"}, RESERVATION]
+
+    response = client.post("/predict/batch", json=lot)
+
+    assert response.status_code == 422
+    # L'erreur désigne la position de la réservation fautive (1) et son champ
+    assert response.json()["detail"][0]["loc"] == ["body", 1, "hotel"]
+
+
+def test_batch_refuse_un_lot_vide(client):
+    assert client.post("/predict/batch", json=[]).status_code == 422
+
+
+def test_batch_refuse_un_lot_trop_grand(client):
+    from app.main import BATCH_MAX
+
+    response = client.post("/predict/batch", json=[RESERVATION] * (BATCH_MAX + 1))
+
+    assert response.status_code == 422
+
+
+def test_batch_refuse_une_reservation_seule_hors_liste(client):
+    # Le corps doit être une liste, même pour une seule réservation
+    assert client.post("/predict/batch", json=RESERVATION).status_code == 422

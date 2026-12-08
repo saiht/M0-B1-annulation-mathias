@@ -59,12 +59,13 @@ Si le port 8000 est déjà pris sur l'hôte : `-p 8010:8000`, puis `curl http://
 pytest -v
 ```
 
-50 tests, en moins de 2 secondes :
+58 tests, en moins de 2 secondes :
 
 | Fichier | Ce qui est vérifié |
 |---|---|
 | `tests/test_health.py` | `/health` répond 200 avec le modèle chargé ; la documentation OpenAPI est disponible |
-| `tests/test_predict.py` | une réservation valide renvoie 200 avec un booléen et une probabilité entre 0 et 1 ; les deux hôtels sont acceptés ; 20 réservations réelles de l'échantillon donnent une prédiction cohérente avec la probabilité ; une valeur invalide ou un champ manquant renvoie 422 ; le service continue de répondre après une erreur |
+| `tests/test_predict.py` | une réservation valide renvoie 200 avec un booléen et une probabilité entre 0 et 1 ; les deux hôtels sont acceptés ; 20 réservations réelles de l'échantillon donnent une prédiction cohérente avec la probabilité ; une valeur invalide ou un champ manquant renvoie 422 ; le service continue de répondre après une erreur ; `/predict/batch` renvoie les mêmes résultats que `/predict`, dans le même ordre, et refuse un lot vide, trop grand ou contenant une réservation invalide |
+| `tests/test_info.py` | `/info` reflète `model/model_info.json` ; les colonnes annoncées sont celles que `/predict` accepte |
 
 ## Utilisation de l'API
 
@@ -129,6 +130,39 @@ Une entrée invalide (champ manquant, type d'hôtel inconnu, valeur négative) r
 {"detail": [{"type": "literal_error", "loc": ["body", "hotel"], "msg": "Input should be 'City Hotel' or 'Resort Hotel'", "input": "Motel", "ctx": {"expected": "'City Hotel' or 'Resort Hotel'"}}]}
 ```
 
+### `POST /predict/batch`
+
+Même chose pour plusieurs réservations en un seul appel : le corps est une liste de réservations (de 1 à 1 000), la réponse une liste de prédictions dans le même ordre.
+
+```bash
+curl -X POST http://localhost:8000/predict/batch \
+  -H "Content-Type: application/json" \
+  -d "[$(cat data/exemple_reservation.json), $(cat data/exemple_reservation.json)]"
+```
+
+```json
+[
+  {"annulation": false, "probabilite_annulation": 0.0002650075603368605},
+  {"annulation": false, "probabilite_annulation": 0.0002650075603368605}
+]
+```
+
+Si une seule réservation du lot est invalide, tout le lot est refusé en `422` ; l'erreur indique la position de la réservation fautive et le champ en cause.
+
+### `GET /info`
+
+Renvoie la fiche d'identité du modèle servi.
+
+```json
+{
+  "nom": "cancellation_model",
+  "version": "1.0.0",
+  "date_entrainement": "2026-10-27",
+  "algorithme": "HistGradientBoostingClassifier",
+  "colonnes_attendues": ["hotel", "arrival_date_month", "market_segment", "deposit_type", "customer_type", "country", "lead_time", "stays_in_weekend_nights", "stays_in_week_nights", "adults", "children", "adr", "previous_cancellations", "total_of_special_requests", "required_car_parking_spaces"]
+}
+```
+
 ### Champs d'une réservation
 
 | Champ | Sens |
@@ -151,7 +185,7 @@ Tous les champs sont obligatoires et les nombres ne peuvent pas être négatifs.
 
 ## Logs
 
-Chaque appel à `/predict` est journalisé dans la console et dans `logs/api.log` : horodatage, niveau, réservation reçue, prédiction et durée de traitement.
+Chaque appel à `/predict` et à `/predict/batch` (une ligne par lot) est journalisé dans la console et dans `logs/api.log` : horodatage, niveau, réservation reçue, prédiction et durée de traitement.
 
 ```
 2026-12-08 11:02:27.946 | INFO     | app.main:predict:84 - predict | entrée={'hotel': 'City Hotel', …} | annulation=True | proba=0.9927 | durée=14.3 ms
@@ -183,7 +217,7 @@ Variable d'environnement : `MODEL_PATH` permet de charger un autre fichier de mo
 
 ```
 app/
-  main.py            application FastAPI : chargement du modèle (lifespan), /health, /predict
+  main.py            application FastAPI : chargement du modèle (lifespan), /health, /predict, /predict/batch, /info
   schemas.py         schémas Pydantic des entrées et des sorties
 model/
   cancellation_model.joblib   modèle livré, à ne pas modifier
