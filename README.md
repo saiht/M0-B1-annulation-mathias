@@ -13,7 +13,7 @@ Brief **M0-B1** de la mission FastIA.
 | `GET /health` | fait |
 | Image Docker avec `HEALTHCHECK` | fait |
 | `POST /predict` et validation stricte des entrées | fait |
-| Journalisation dans `logs/api.log` (tâche 4) | **à faire** |
+| Journalisation dans `logs/api.log` | fait |
 | Tests de `/predict` (tâche 5) | **à faire** : seuls les 2 tests de `/health` existent |
 
 ## Prérequis
@@ -147,6 +147,24 @@ Une entrée invalide (champ manquant, type d'hôtel inconnu, valeur négative) r
 | `required_car_parking_spaces` | places de parking demandées |
 
 Tous les champs sont obligatoires et les nombres ne peuvent pas être négatifs.
+
+## Logs
+
+Chaque appel à `/predict` est journalisé dans la console et dans `logs/api.log` : horodatage, niveau, réservation reçue, prédiction et durée de traitement.
+
+```
+2026-12-08 11:02:27.946 | INFO     | app.main:predict:84 - predict | entrée={'hotel': 'City Hotel', …} | annulation=True | proba=0.9927 | durée=14.3 ms
+```
+
+Le fichier tourne à 5 Mo ; les anciens fichiers sont compressés et supprimés au bout de 7 jours. Le dossier `logs/` est créé au démarrage et n'est pas versionné.
+
+Les requêtes refusées par la validation (422) n'atteignent pas la route et ne sont donc pas journalisées dans ce fichier.
+
+Avec Docker, pour conserver les logs sur la machine hôte :
+
+```bash
+docker run --rm -p 8000:8000 -v "$PWD/logs:/app/logs" fastia-annulation:dev
+```
 
 ## Le modèle
 
